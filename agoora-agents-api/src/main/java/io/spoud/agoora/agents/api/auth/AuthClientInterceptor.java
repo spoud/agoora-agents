@@ -10,9 +10,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.jboss.resteasy.client.jaxrs.ResteasyClient;
 import org.jboss.resteasy.client.jaxrs.ResteasyClientBuilder;
 import org.keycloak.OAuth2Constants;
-import org.keycloak.admin.client.JacksonProvider;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
+import org.keycloak.admin.client.jackson3.JacksonProvider3;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -84,7 +84,7 @@ public class AuthClientInterceptor implements ClientInterceptor {
     configureSslForResteasyClient(clientBuilder);
     setProxyToResteasyClient(clientBuilder);
 
-    clientBuilder.register(JacksonProvider.class, 100);
+    clientBuilder.register(JacksonProvider3.class, 100);
 
     ResteasyClient client = clientBuilder.build();
     LOG.info("Using resteasy client {}", client);

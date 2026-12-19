@@ -1,8 +1,11 @@
 quarkus:
-  grpc:
-    server:
-      port: 8089
+  # Quarkus 4 serves gRPC on the HTTP server (the separate gRPC server is gone), so the HTTP
+  # server takes the gRPC port 8089 and metrics/health move to the management interface on
+  # 8280, keeping both ports the deployments use.
   http:
+    port: 8089
+  management:
+    enabled: true
     port: 8280
   arc:
     remove-unused-beans: fwk
@@ -27,9 +30,3 @@ quarkus:
 profiler:
   timeout: 30
   service-version: default
-
-"%dev":
-  quarkus:
-    grpc:
-      server:
-        use-separate-server: false
