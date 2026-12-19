@@ -29,7 +29,7 @@ class ProfilerGrpcServiceTest {
     @BeforeEach
     void setup() {
         int port = ConfigProvider.getConfig()
-                .getValue("quarkus.grpc.server.port", Integer.class);
+                .getOptionalValue("quarkus.http.test-port", Integer.class).orElse(8081);
         channel = ManagedChannelBuilder.forAddress("localhost", port)
                 .usePlaintext()
                 .build();
