@@ -1,15 +1,26 @@
 name: Dependabot auto-merge
-on: pull_request
+
+# Merges made with the GITHUB_TOKEN never trigger `push` workflows, so a dependabot PR merged
+# by GitHub's --auto queue never got its master build and images. Instead:
+#   1. on the PR, approve it;
+#   2. once "Java build EC2" passes on its branch, merge that exact commit and dispatch the
+#      master build (workflow_dispatch is the one event the GITHUB_TOKEN may trigger).
+on:
+  pull_request:
+  workflow_run:
+    workflows: ["Java build EC2"]
+    types: [completed]
 
 permissions:
   contents: write
   pull-requests: write
   packages: read
+  actions: write
 
 jobs:
-  dependabot:
+  approve:
     runs-on: ubuntu-latest
-    if: ${{ github.actor == 'dependabot[bot]' }}
+    if: ${{ github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' }}
     steps:
       - name: Dependabot metadata
         id: metadata
@@ -18,24 +29,50 @@ jobs:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
           skip-commit-verification: true
 
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Approve a PR if not already approved
+      - name: Approve the PR if not already approved
         run: |
-          gh pr checkout "$PR_URL"
-            if [ "$(gh pr status --json reviewDecision -q .currentBranch.reviewDecision)" != "APPROVED" ];
-          then
+          if [ "$(gh pr view "$PR_URL" --json reviewDecision -q .reviewDecision)" != "APPROVED" ]; then
             gh pr review --approve "$PR_URL"
           else
-            echo "PR already approved.";
+            echo "PR already approved."
           fi
         env:
-          PR_URL: ${{github.event.pull_request.html_url}}
-          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Enable auto-merge for Dependabot PRs
-        run: gh pr merge --auto --squash "$PR_URL"
+  merge-and-build:
+    runs-on: ubuntu-latest
+    if: >-
+      ${{ github.event_name == 'workflow_run'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.actor.login == 'dependabot[bot]'
+          && startsWith(github.event.workflow_run.head_branch, 'dependabot/') }}
+    concurrency:
+      group: dependabot-merge
+      cancel-in-progress: false
+    steps:
+      - name: Merge the tested commit
+        id: merge
+        run: |
+          pr=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open \
+                 --json number,author,headRefOid,reviewDecision \
+                 --jq ".[] | select(.author.login == \"app/dependabot\" and .headRefOid == \"$SHA\" and .reviewDecision == \"APPROVED\") | .number")
+          if [ -z "$pr" ]; then
+            echo "No open, approved dependabot PR at $SHA on $BRANCH; nothing to merge."
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$SHA"
+          echo "merged=true" >> "$GITHUB_OUTPUT"
         env:
-          PR_URL: ${{github.event.pull_request.html_url}}
-          GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build master
+        if: steps.merge.outputs.merged == 'true'
+        run: gh workflow run build-ec2.yaml --repo "$REPO" --ref master
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
