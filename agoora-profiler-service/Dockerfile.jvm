@@ -14,7 +14,7 @@
 # docker run -i --rm -p 8089:8089 -p 8280:8280 spoud/agoora-profiler-service
 #
 ###
-FROM cgr.dev/chainguard/jre:latest@sha256:195c8a1a61d01d312f5bd12bdb30c4bf7c94ede1976c6c775c850f2db2ff0153
+FROM cgr.dev/chainguard/jre:latest@sha256:93219c2e0c2e3b997ba15983e10ef447ee949a2fc2d044cfe99cfee1efd582be
 
 ENV LANG='en_US.UTF-8' LANGUAGE='en_US:en'
 
